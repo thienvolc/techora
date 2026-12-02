@@ -1,0 +1,63 @@
+name: techora-benchmark
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: techora-benchmark-postgres
+    cpus: 2.0
+    mem_limit: 2g
+    shm_size: 512m
+    environment:
+      POSTGRES_USER: techora
+      POSTGRES_PASSWORD: 12345
+      POSTGRES_DB: techora_benchmark
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - pg_stat_statements.max=10000
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - max_connections=200
+      - -c
+      - work_mem=8MB
+    ports:
+      - "15432:5432"
+    volumes:
+      - techora_benchmark_postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U techora -d techora_benchmark"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: techora-benchmark-redis
+    cpus: 1.0
+    mem_limit: 768m
+    ports:
+      - "56379:6379"
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  techora_benchmark_postgres_data:

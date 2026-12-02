@@ -9,8 +9,11 @@ import com.techora.catalog.persistence.repository.CategoryRepository;
 import com.techora.catalog.persistence.repository.ProductRepository;
 import com.techora.common.application.aop.BusinessException;
 import com.techora.common.application.constant.ResponseCode;
+import com.techora.inventory.application.command.ReserveInventoryCommand;
+import com.techora.inventory.application.command.ReserveInventoryItem;
 import com.techora.inventory.application.repository.InventoryItemRepository;
 import com.techora.inventory.application.repository.InventoryReservationRepository;
+import com.techora.inventory.application.service.InventoryReservationService;
 import com.techora.inventory.domain.entity.InventoryItemEntity;
 import com.techora.inventory.domain.entity.InventoryReservationEntity;
 import com.techora.inventory.domain.entity.InventoryReservationStatus;
@@ -64,6 +67,9 @@ class InventoryReservationConcurrencyIT extends AbstractIntegrationTest {
     private InventoryReservationRepository reservationRepository;
 
     @Autowired
+    private InventoryReservationService inventoryReservationService;
+
+    @Autowired
     private OrderJpaRepository orderRepository;
 
     @Autowired
@@ -111,6 +117,38 @@ class InventoryReservationConcurrencyIT extends AbstractIntegrationTest {
         assertThat(ordersForUsers(scenario.users())).hasSize(1);
         assertThat(paymentsForOrder(placedOrder.id())).hasSize(1);
         assertThat(paymentAttemptsForPayment(placedOrder.paymentId())).hasSize(1);
+    }
+
+    @Test
+    void multiItemReservationsUseDeterministicProductLockOrder() throws Exception {
+        int concurrentReservations = 8;
+        UUID firstProductId = UUID.randomUUID();
+        UUID secondProductId = UUID.randomUUID();
+        inventoryItemRepository.saveAll(List.of(
+                TestFixtures.inventoryItem(firstProductId, concurrentReservations),
+                TestFixtures.inventoryItem(secondProductId, concurrentReservations)
+        ));
+
+        List<UUID> reservedOrderIds = ConcurrentTestRunner.run(
+                concurrentReservations,
+                index -> () -> {
+                    UUID orderId = UUID.randomUUID();
+                    inventoryReservationService.reserveOrder(multiItemReserveCommand(
+                            orderId,
+                            itemsInAlternatingOrder(index, firstProductId, secondProductId)
+                    ));
+                    return orderId;
+                });
+
+        assertReservedStock(firstProductId, concurrentReservations);
+        assertReservedStock(secondProductId, concurrentReservations);
+        assertThat(reservationsForProduct(firstProductId)).hasSize(concurrentReservations);
+        assertThat(reservationsForProduct(secondProductId)).hasSize(concurrentReservations);
+        assertThat(reservedOrderIds).allSatisfy(orderId -> assertReservedBothProducts(
+                orderId,
+                firstProductId,
+                secondProductId
+        ));
     }
 
     private CheckoutAttempt checkoutAttempt(PlaceOrderCommand command) {
@@ -171,10 +209,46 @@ class InventoryReservationConcurrencyIT extends AbstractIntegrationTest {
         );
     }
 
+    private ReserveInventoryCommand multiItemReserveCommand(UUID orderId, List<ReserveInventoryItem> items) {
+        return new ReserveInventoryCommand(
+                orderId,
+                TEST_TIME.plusSeconds(3600),
+                items
+        );
+    }
+
+    private List<ReserveInventoryItem> itemsInAlternatingOrder(int index,
+                                                              UUID firstProductId,
+                                                              UUID secondProductId) {
+        ReserveInventoryItem firstItem = new ReserveInventoryItem(firstProductId, 1);
+        ReserveInventoryItem secondItem = new ReserveInventoryItem(secondProductId, 1);
+        return index % 2 == 0
+                ? List.of(firstItem, secondItem)
+                : List.of(secondItem, firstItem);
+    }
+
     private List<InventoryReservationEntity> reservationsForProduct(UUID productId) {
         return reservationRepository.findAll().stream()
                 .filter(reservation -> productId.equals(reservation.getProductId()))
                 .toList();
+    }
+
+    private void assertReservedStock(UUID productId, int expectedReservedQuantity) {
+        assertThat(inventoryItemRepository.findByProductId(productId).orElseThrow())
+                .satisfies(stock -> {
+                    assertThat(stock.getQuantityOnHand()).isEqualTo(expectedReservedQuantity);
+                    assertThat(stock.getReservedQuantity()).isEqualTo(expectedReservedQuantity);
+                    assertThat(stock.availableQuantity()).isZero();
+                });
+    }
+
+    private void assertReservedBothProducts(UUID orderId, UUID firstProductId, UUID secondProductId) {
+        assertThat(reservationRepository.findByOrderIdOrderByCreatedAtAsc(orderId))
+                .hasSize(2)
+                .allSatisfy(reservation -> assertThat(reservation.getStatus())
+                        .isEqualTo(InventoryReservationStatus.RESERVED))
+                .extracting(InventoryReservationEntity::getProductId)
+                .containsExactlyInAnyOrder(firstProductId, secondProductId);
     }
 
     private List<OrderJpaEntity> ordersForUsers(List<UserEntity> users) {

@@ -5,11 +5,13 @@ import com.techora.common.infra.config.prop.CacheLocalProperties;
 import com.techora.common.infra.config.prop.CacheTtlProperties;
 import com.techora.common.infra.config.prop.RedisCacheBypassProperties;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.support.NoOpCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -33,6 +35,7 @@ public class CacheConfig {
 
     @Bean
     @Primary
+    @ConditionalOnProperty(prefix = "app.cache", name = "enabled", havingValue = "true", matchIfMissing = true)
     public CacheManager cacheManager(CaffeineCacheManager caffeineCacheManager,
                                      RedisCacheManager redisCacheManager,
                                      MeterRegistry meterRegistry,
@@ -48,6 +51,14 @@ public class CacheConfig {
     }
 
     @Bean
+    @Primary
+    @ConditionalOnProperty(prefix = "app.cache", name = "enabled", havingValue = "false")
+    public CacheManager noOpCacheManager() {
+        return new NoOpCacheManager();
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "app.cache", name = "enabled", havingValue = "true", matchIfMissing = true)
     public CaffeineCacheManager caffeineCacheManager(CacheTtlProperties cacheTtlProperties,
                                                      CacheLocalProperties cacheLocalProperties) {
 
@@ -67,6 +78,7 @@ public class CacheConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(prefix = "app.cache", name = "enabled", havingValue = "true", matchIfMissing = true)
     public RedisCacheManager redisCacheManager(RedisConnectionFactory connectionFactory,
                                                CacheTtlProperties cacheTtlProperties) {
 
@@ -98,6 +110,8 @@ public class CacheConfig {
     private BasicPolymorphicTypeValidator cacheTypeValidator() {
         return BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType("com.techora.")
+                .allowIfSubType("java.math.")
+                .allowIfSubType("java.time.")
                 .allowIfSubType("java.util.")
                 .build();
     }

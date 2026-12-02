@@ -1,0 +1,7 @@
+spring:
+  cache:
+    type: none
+
+app:
+  cache:
+    enabled: false

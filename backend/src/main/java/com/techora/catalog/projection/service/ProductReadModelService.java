@@ -65,6 +65,7 @@ public class ProductReadModelService {
     }
 
     @Transactional(readOnly = true)
+    // Detail pages can be hot. sync=true makes concurrent misses for the same slug share one DB load.
     @Cacheable(cacheNames = CacheNames.PRODUCT_DETAIL_BY_SLUG, key = "#slug", sync = true)
     public ProductView getPublicProductBySlug(String slug) {
         return repository.findBySlugAndStatusAndCategoryActiveTrue(slug, ProductStatus.ACTIVE)

@@ -6,6 +6,7 @@ import com.techora.outbox.repository.OutboxEventRepository;
 import com.techora.outbox.service.OutboxMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 
 @Service
+@Profile("!benchmark")
 @RequiredArgsConstructor
 @Slf4j
 public class OutboxStaleLockHousekeeper {

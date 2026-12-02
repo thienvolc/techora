@@ -35,11 +35,19 @@ public class OrderPaymentWindowExpirationService {
     //  its' mean only one running instance at the same time
     //  For scaling, we should use the same strategy in outbox module
     //  which currently uses the lock machenism and can work on multiple instance
-    @Scheduled(fixedDelayString = "${order.payment-window-expiration-job.fixed-delay-ms:${payment.expiration-job.fixed-delay-ms:60000}}")
+    @Scheduled(
+            fixedDelayString = "${order.payment-window-expiration-job.fixed-delay-ms:${payment.expiration-job.fixed-delay-ms:60000}}",
+            initialDelayString = "${order.payment-window-expiration-job.initial-delay-ms:${payment.expiration-job.initial-delay-ms:0}}"
+    )
     @SchedulerLock(
             name = "orderPaymentWindowExpirationService.expireUnpaidOrders",
             lockAtMostFor = "${order.payment-window-expiration-job.lock-at-most-for:PT5M}"
     )
+    @Transactional
+    public void runExpirationJob() {
+        expireUnpaidOrders();
+    }
+
     @Transactional
     public int expireUnpaidOrders() {
         List<Order> expiredOrders = orderRepository.findExpiredPaymentPendingForUpdate(

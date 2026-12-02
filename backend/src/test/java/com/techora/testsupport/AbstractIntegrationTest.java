@@ -7,13 +7,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.ConfluentKafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Tag("integration")
-@Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest
 @ActiveProfiles("integration-test")
 public abstract class AbstractIntegrationTest {
@@ -22,18 +19,21 @@ public abstract class AbstractIntegrationTest {
     private static final DockerImageName REDIS_IMAGE = DockerImageName.parse("redis:7-alpine");
     private static final DockerImageName KAFKA_IMAGE = DockerImageName.parse("confluentinc/cp-kafka:7.5.0");
 
-    @Container
     protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(POSTGRES_IMAGE)
             .withDatabaseName("techora_test")
             .withUsername("techora")
             .withPassword("techora");
 
-    @Container
     protected static final GenericContainer<?> REDIS = new GenericContainer<>(REDIS_IMAGE)
             .withExposedPorts(6379);
 
-    @Container
     protected static final ConfluentKafkaContainer KAFKA = new ConfluentKafkaContainer(KAFKA_IMAGE);
+
+    static {
+        POSTGRES.start();
+        REDIS.start();
+        KAFKA.start();
+    }
 
     @DynamicPropertySource
     static void registerContainerProperties(DynamicPropertyRegistry registry) {

@@ -24,11 +24,19 @@ public class PaymentAttemptExpirationService {
     @Value("${payment.attempt-expiration-job.batch-size:${payment.expiration-job.batch-size:100}}")
     private int batchSize;
 
-    @Scheduled(fixedDelayString = "${payment.attempt-expiration-job.fixed-delay-ms:${payment.expiration-job.fixed-delay-ms:60000}}")
+    @Scheduled(
+            fixedDelayString = "${payment.attempt-expiration-job.fixed-delay-ms:${payment.expiration-job.fixed-delay-ms:60000}}",
+            initialDelayString = "${payment.attempt-expiration-job.initial-delay-ms:${payment.expiration-job.initial-delay-ms:0}}"
+    )
     @SchedulerLock(
             name = "paymentAttemptExpirationService.expirePendingAttempts",
             lockAtMostFor = "${payment.attempt-expiration-job.lock-at-most-for:PT5M}"
     )
+    @Transactional
+    public void runExpirationJob() {
+        expirePendingAttempts();
+    }
+
     @Transactional
     public int expirePendingAttempts() {
         Instant now = now();

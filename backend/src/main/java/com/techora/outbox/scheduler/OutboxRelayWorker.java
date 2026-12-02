@@ -5,10 +5,12 @@ import com.techora.outbox.dto.RelaySummary;
 import com.techora.outbox.service.OutboxRelayService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
+@Profile("!benchmark")
 @RequiredArgsConstructor
 @Slf4j
 public class OutboxRelayWorker {

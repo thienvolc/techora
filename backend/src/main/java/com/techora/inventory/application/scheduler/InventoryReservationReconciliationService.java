@@ -23,13 +23,25 @@ public class InventoryReservationReconciliationService {
     private final MeterRegistry meterRegistry;
 
 
-    @Scheduled(fixedDelayString = "${inventory.reservation-reconciliation-job.fixed-delay-ms:300000}")
+    @Scheduled(
+            fixedDelayString = "${inventory.reservation-reconciliation-job.fixed-delay-ms:300000}",
+            initialDelayString = "${inventory.reservation-reconciliation-job.initial-delay-ms:0}"
+    )
     @SchedulerLock(
-            name = "inventoryReservationReconciliationService.reconcileReservedQuantityInvariant",
+            name = "inventory.reservation-reconciliation",
             lockAtMostFor = "${inventory.reservation-reconciliation-job.lock-at-most-for:PT10M}"
     )
     @Transactional(readOnly = true)
+    public void runScheduledReconciliation() {
+        reconcileReservedQuantityInvariant();
+    }
+
+    @Transactional(readOnly = true)
     public int reconcileReservedQuantityInvariant() {
+        return reconcileReservedQuantity();
+    }
+
+    private int reconcileReservedQuantity() {
         List<InventoryReservationMismatch> mismatches = findMismatches();
         recordMetrics(mismatches);
         logMismatches(mismatches);

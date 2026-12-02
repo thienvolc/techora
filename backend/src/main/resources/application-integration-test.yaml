@@ -13,10 +13,13 @@ spring:
 
 app:
   cache:
+    ttl:
+      product-detail: 10s
+      local-product-detail: 200ms
     redis-bypass:
       enabled: true
       failure-threshold: 3
-      cooldown: 5s
+      cooldown: 1s
   events:
     mode: local
     fallback-on-kafka-error: true

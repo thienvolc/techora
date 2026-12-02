@@ -41,9 +41,7 @@ public class InventoryReservationService {
     }
 
     private void reserveAllItems(ReserveInventoryCommand command) {
-        // INFO: Lock inventory rows
-        // in deterministic product order
-        // to reduce cross-order deadlocks.
+        // Lock stock rows in productId order so concurrent orders cannot lock A->B and B->A.
         command.items().stream()
                 .sorted(Comparator.comparing(ReserveInventoryItem::productId))
                 .forEach(item -> reserveItem(item, command));

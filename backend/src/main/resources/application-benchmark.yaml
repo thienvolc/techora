@@ -1,0 +1,85 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:15432/techora_benchmark
+    username: techora
+    password: 12345
+    hikari:
+      maximum-pool-size: 30
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          batch_size: 1000
+        order_inserts: true
+        order_updates: true
+  data:
+    redis:
+      host: localhost
+      port: 56379
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,caches
+
+server:
+  tomcat:
+    threads:
+      max: 400
+      min-spare: 50
+    accept-count: 1000
+    max-connections: 10000
+    max-keep-alive-requests: -1
+
+app:
+  cache:
+    enabled: true
+    local:
+      maximum-size: 10000
+    redis-bypass:
+      enabled: true
+      failure-threshold: 3
+      cooldown: 5s
+    ttl:
+      default-ttl: 10m
+      product-detail: 10m
+      product-listing: 60s
+      active-categories: 30m
+      local-product-detail: 10s
+      local-product-listing: 15s
+      local-active-categories: 60s
+  rate-limit:
+    browse:
+      enabled: false
+  events:
+    mode: local
+  outbox:
+    worker-delay-ms: 600000
+    housekeeping-delay-ms: 600000
+    relay:
+      delay-ms: 600000
+      batch-size: 100
+      max-batches-per-run: 10
+      event-types: PAYMENT_CONFIRMED,PAYMENT_FAILED,PAYMENT_RECONCILIATION_REQUIRED
+  runtime:
+    instance-id: techora-benchmark
+
+inventory:
+  reservation-reconciliation-job:
+    fixed-delay-ms: 600000
+    initial-delay-ms: 600000
+
+order:
+  payment-window-expiration-job:
+    fixed-delay-ms: 600000
+    initial-delay-ms: 600000
+
+payment:
+  attempt-expiration-job:
+    fixed-delay-ms: 600000
+    initial-delay-ms: 600000

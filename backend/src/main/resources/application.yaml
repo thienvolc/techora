@@ -47,6 +47,7 @@ security:
 
 app:
   cache:
+    enabled: true
     local:
       maximum-size: 10000
     redis-bypass:

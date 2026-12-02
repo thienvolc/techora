@@ -42,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProductReadModelCacheIT extends AbstractIntegrationTest {
 
     private static final String CACHE_ERROR_METRIC = "techora.cache.errors";
+    private static final String REDIS_HIT_METRIC = "techora.cache.redis.hit";
 
     @Autowired
     private ProductReadModelService productReadModelService;
@@ -99,6 +100,27 @@ class ProductReadModelCacheIT extends AbstractIntegrationTest {
         assertThat(cachedRead).isEqualTo(firstRead);
         assertThat(queryCountAfterFirstRead).isGreaterThan(0);
         assertThat(queryCountAfterCachedRead).isEqualTo(queryCountAfterFirstRead);
+    }
+
+    @Test
+    void productDetailFallsBackToRedisAfterLocalCacheTtlExpires() throws Exception {
+        waitForRedisBypassCooldown();
+        String slug = "local-ttl-product";
+        ProductReadModelEntity readModel = productReadModelRepository.saveAndFlush(activeReadModel(slug));
+
+        ProductView firstRead = productReadModelService.getPublicProductBySlug(slug);
+        assertThat(firstRead.id()).isEqualTo(readModel.getProductId());
+        assertThat(localProductDetailCacheHas(slug)).isTrue();
+
+        waitUntilLocalProductDetailCacheExpires(slug);
+        double redisHitsBeforeRead = redisHitCountForProductDetail();
+        resetDatabaseQueryCounter();
+
+        ProductView secondRead = productReadModelService.getPublicProductBySlug(slug);
+
+        assertThat(secondRead).isEqualTo(firstRead);
+        assertThat(databaseQueryCount()).isZero();
+        assertThat(redisHitCountForProductDetail()).isGreaterThan(redisHitsBeforeRead);
     }
 
     @Test
@@ -298,6 +320,23 @@ class ProductReadModelCacheIT extends AbstractIntegrationTest {
         }
     }
 
+    private boolean localProductDetailCacheHas(String slug) {
+        Cache cache = caffeineCacheManager.getCache(CacheNames.PRODUCT_DETAIL_BY_SLUG);
+        return cache != null && cache.get(slug) != null;
+    }
+
+    private void waitUntilLocalProductDetailCacheExpires(String slug) throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        while (System.nanoTime() < deadline) {
+            if (!localProductDetailCacheHas(slug)) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+
+        assertThat(localProductDetailCacheHas(slug)).isFalse();
+    }
+
     private Cache productDetailCache() {
         Cache cache = cacheManager.getCache(CacheNames.PRODUCT_DETAIL_BY_SLUG);
         assertThat(cache).isNotNull();
@@ -321,6 +360,15 @@ class ProductReadModelCacheIT extends AbstractIntegrationTest {
 
     private double redisPutErrorCountForProductDetail() {
         return redisErrorCountForProductDetail("put");
+    }
+
+    private double redisHitCountForProductDetail() {
+        return meterRegistry.find(REDIS_HIT_METRIC)
+                .tag("cache", CacheNames.PRODUCT_DETAIL_BY_SLUG)
+                .counters()
+                .stream()
+                .mapToDouble(counter -> counter.count())
+                .sum();
     }
 
     private double redisErrorCountForProductDetail(String operation) {
@@ -349,6 +397,10 @@ class ProductReadModelCacheIT extends AbstractIntegrationTest {
                 .unpauseContainerCmd(REDIS.getContainerId())
                 .exec();
         redisUnavailable = false;
+    }
+
+    private void waitForRedisBypassCooldown() throws InterruptedException {
+        Thread.sleep(redisCacheBypassProperties.cooldown().plusMillis(100).toMillis());
     }
 
     private void resetDatabaseQueryCounter() {

@@ -47,6 +47,7 @@ class OrderPaymentWindowExpirationServiceIT extends AbstractIntegrationTest {
 
     @Test
     void expiredUnpaidOrderCancelsOrderExpiresPaymentAndReleasesReservedInventory() {
+        expirationService.expireUnpaidOrders();
         ExpiredReservationScenario scenario = seedExpiredPaymentPendingOrderWithReservedInventory();
 
         int expiredOrders = expirationService.expireUnpaidOrders();
